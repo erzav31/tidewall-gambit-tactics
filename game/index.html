@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tidewall Gambit — turn-based tactics vs the rising tide</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0b1622; color: #e8f1f8; font-family: Georgia, 'Times New Roman', serif; overflow: hidden; }
+  #wrap { width: 1280px; height: 800px; margin: 0 auto; display: flex; flex-direction: column;
+          background: linear-gradient(180deg, #10253a 0%, #0b1622 70%); }
+  header { height: 64px; display: flex; align-items: center; gap: 18px; padding: 0 18px;
+           border-bottom: 3px solid #c9a227; background: rgba(6,14,24,.85); }
+  header h1 { font-size: 30px; letter-spacing: 2px; color: #ffd75e; text-shadow: 0 2px 0 #7a5c00; white-space: nowrap; }
+  header .sub { font-size: 14px; color: #9fc3dd; font-style: italic; }
+  .pill { background: #17334d; border: 1px solid #3d6a8f; border-radius: 999px; padding: 5px 13px;
+          font-size: 15px; font-weight: bold; white-space: nowrap; }
+  .pill b { color: #ffd75e; }
+  .pill.tide { border-color: #2e9db8; color: #aee9f5; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #boardBox { padding: 12px 0 0 14px; }
+  canvas { border: 3px solid #c9a227; border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.6); display: block; }
+  #side { flex: 1; padding: 12px 14px 8px 12px; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+  .card { background: rgba(16,37,58,.92); border: 1px solid #3d6a8f; border-radius: 10px; padding: 9px 12px; }
+  .card h2 { font-size: 13px; letter-spacing: 2px; color: #ffd75e; margin-bottom: 6px; text-transform: uppercase; }
+  #order { display: flex; gap: 5px; flex-wrap: wrap; }
+  .chip { border-radius: 7px; padding: 4px 7px; font-size: 13px; font-weight: bold; border: 2px solid transparent; text-align: center; min-width: 52px; }
+  .chip small { display: block; font-size: 10px; font-weight: normal; opacity: .85; }
+  .chip.hero { background: #14532d; color: #bbf7d0; }
+  .chip.foe { background: #5b1a1a; color: #fecaca; }
+  .chip.now { border-color: #ffd75e; box-shadow: 0 0 10px #ffd75e88; }
+  .chip.done { opacity: .38; }
+  #unitCard { font-size: 15px; line-height: 1.45; min-height: 118px; }
+  #unitCard .name { font-size: 21px; font-weight: bold; color: #fff; }
+  .hpbar { height: 12px; background: #33151a; border-radius: 6px; overflow: hidden; margin: 4px 0 6px; border: 1px solid #000; }
+  .hpbar i { display: block; height: 100%; background: linear-gradient(90deg,#22c55e,#a3e635); }
+  .hpbar.foe i { background: linear-gradient(90deg,#dc2626,#f97316); }
+  #preview { font-size: 15px; line-height: 1.5; min-height: 74px; }
+  #preview .big { font-size: 19px; font-weight: bold; color: #ffd75e; }
+  .good { color: #86efac; } .bad { color: #fca5a5; } .dim { color: #9fc3dd; }
+  #log { font-size: 13.5px; line-height: 1.5; height: 118px; overflow: hidden; color: #cfe3f2; }
+  #log div:first-child { color: #fff; font-weight: bold; }
+  #buttons { display: flex; gap: 8px; }
+  button { flex: 1; font-family: inherit; font-size: 16px; font-weight: bold; padding: 11px 4px; cursor: pointer;
+           border-radius: 9px; border: 2px solid #c9a227; background: #7a5c00; color: #fff7d6; }
+  button:hover:not(:disabled) { background: #9a7400; }
+  button:disabled { opacity: .35; cursor: default; }
+  button.alt { background: #17334d; border-color: #3d6a8f; color: #dbeafe; }
+  footer { height: 40px; display: flex; align-items: center; gap: 16px; padding: 0 18px; font-size: 14px;
+           color: #9fc3dd; border-top: 1px solid #274a66; background: rgba(6,14,24,.85); }
+  footer b { color: #ffd75e; }
+  #overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+             background: rgba(4,10,18,.55); z-index: 5; }
+  #overlay .box { background: #10253a; border: 3px solid #ffd75e; border-radius: 16px; padding: 34px 52px;
+                  text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.7); max-width: 720px; }
+  #overlay h2 { font-size: 46px; color: #ffd75e; letter-spacing: 2px; margin-bottom: 10px; }
+  #overlay p { font-size: 18px; line-height: 1.55; color: #e8f1f8; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <header>
+    <h1>TIDEWALL GAMBIT</h1>
+    <span class="sub">outrun the flood, break the Warden</span>
+    <span class="pill" id="mapPill">Map <b>1/3</b></span>
+    <span class="pill" id="roundPill">Round <b>1</b></span>
+    <span class="pill tide" id="tidePill">🌊 Tide rises in <b>2</b> rounds</span>
+    <span class="pill" id="foePill">Foes left <b>7</b></span>
+  </header>
+  <main>
+    <div id="boardBox"><canvas id="board" width="780" height="612"></canvas></div>
+    <div id="side">
+      <div class="card"><h2>Turn order — fastest first</h2><div id="order"></div></div>
+      <div class="card"><h2>Active unit</h2><div id="unitCard"></div></div>
+      <div class="card"><h2>Damage preview</h2><div id="preview"></div></div>
+      <div class="card"><h2>Battle log</h2><div id="log"></div></div>
+      <div id="buttons">
+        <button id="abilityBtn">Ability (Q)</button>
+        <button id="waitBtn" class="alt">Wait (Space)</button>
+        <button id="restartBtn" class="alt">Restart map (R)</button>
+      </div>
+    </div>
+  </main>
+  <footer>
+    <span><b>Click</b> blue tile = move</span><span><b>Click</b> red foe = attack</span>
+    <span><b>Q</b> ability</span><span><b>Space</b> wait</span><span><b>Arrows/WASD</b> cursor</span>
+    <span><b>Enter</b> confirm</span><span class="dim">Forest = cover · Hill = +range · Flood = 4 dmg/round</span>
+  </footer>
+</div>
+<div id="overlay"><div class="box"><h2 id="ovTitle"></h2><p id="ovText"></p></div></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
